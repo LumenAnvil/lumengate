@@ -111,6 +111,7 @@ stellar contract invoke --id $SPLITTER --source-account anyone --network testnet
 | --- | --- |
 | `__constructor(token, recipients)` | Runs once at deployment. `recipients` is a list of `{address, shares}`. |
 | `release(who) -> i128` | Pays `who` everything they are owed; returns the amount moved. |
+| `release_many(who) -> i128` | Pays a listed subset of recipients; returns the total moved. Lets a large set be cleared across several transactions. |
 | `release_all() -> i128` | Pays every recipient; returns the total moved. |
 | `releasable(who) -> i128` | What `release(who)` would pay right now. |
 | `releasable_all() -> Vec<Pending>` | What every recipient is owed right now, in order; a read-only companion to `release_all`. |
@@ -132,7 +133,7 @@ stellar contract invoke --id $SPLITTER --source-account anyone --network testnet
 | 3 | `DuplicateRecipient` | An address appears twice. |
 | 4 | `ZeroShares` | A recipient has a weight of zero. |
 | 5 | `RecipientIsSplitter` | A recipient is the splitter itself. |
-| 6 | `NotARecipient` | `release`/`releasable` called for an unconfigured address. |
+| 6 | `NotARecipient` | `release`/`releasable`/`release_many` called for an unconfigured address. |
 | 7 | `MathOverflow` | Payout arithmetic would leave the `i128` range. No state changes. |
 
 ## The payout math

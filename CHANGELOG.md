@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `release_many(recipients)`: pays a caller-chosen subset of recipients in one call. It sits between `release` (one recipient) and `release_all` (every recipient), so a large recipient set can be cleared across several transactions rather than relying on a single `release_all` to stay inside the per-transaction resource limits. The whole list is validated before any transfer, so an unconfigured address aborts the call without a partial payout; repeated addresses and recipients owed nothing are handled as no-ops.
+
 ## [0.1.0]
 
 ### Added
