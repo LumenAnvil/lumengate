@@ -350,6 +350,121 @@ fn release_all_skips_recipients_already_paid() {
 }
 
 // ---------------------------------------------------------------------------
+// Releasing a subset
+// ---------------------------------------------------------------------------
+
+#[test]
+fn release_many_pays_only_the_listed_recipients() {
+    let s = Splitter::new(&[1, 2, 7]);
+    s.deposit(10_000);
+
+    // Settle the first and third recipient, but not the second.
+    let subset = vec![&s.env, s.recipient(0), s.recipient(2)];
+    assert_eq!(s.client.release_many(&subset), 8_000);
+
+    assert_eq!(s.balance_of(0), 1_000);
+    assert_eq!(s.balance_of(1), 0);
+    assert_eq!(s.balance_of(2), 7_000);
+    assert_eq!(s.client.total_released(), 8_000);
+    // The unlisted recipient is still owed its full share.
+    assert_eq!(s.client.releasable(&s.recipient(1)), 2_000);
+    s.assert_invariants();
+}
+
+#[test]
+fn release_many_clears_a_large_set_across_several_calls() {
+    let s = Splitter::new(&[1, 1, 1, 1]);
+    s.deposit(400);
+
+    // Chunk the payout: two recipients per call rather than one release_all.
+    assert_eq!(
+        s.client
+            .release_many(&vec![&s.env, s.recipient(0), s.recipient(1)]),
+        200
+    );
+    assert_eq!(
+        s.client
+            .release_many(&vec![&s.env, s.recipient(2), s.recipient(3)]),
+        200
+    );
+
+    for i in 0..4 {
+        assert_eq!(s.balance_of(i), 100);
+    }
+    assert_eq!(s.undistributed(), 0);
+    assert_eq!(s.client.total_released(), 400);
+    s.assert_invariants();
+}
+
+#[test]
+fn release_many_skips_recipients_owed_nothing() {
+    let s = Splitter::new(&[1, 1, 2]);
+    s.deposit(1_000);
+
+    assert_eq!(s.client.release(&s.recipient(2)), 500);
+    // Recipient 2 is already settled, so listing it again moves only recipient 0.
+    let subset = vec![&s.env, s.recipient(0), s.recipient(2)];
+    assert_eq!(s.client.release_many(&subset), 250);
+
+    assert_eq!(s.balance_of(0), 250);
+    assert_eq!(s.balance_of(2), 500);
+    s.assert_invariants();
+}
+
+#[test]
+fn release_many_pays_a_repeated_recipient_only_once() {
+    let s = Splitter::new(&[1, 1]);
+    s.deposit(1_000);
+
+    // The same address twice: the first payout settles it, the second is a no-op.
+    let subset = vec![&s.env, s.recipient(0), s.recipient(0)];
+    assert_eq!(s.client.release_many(&subset), 500);
+
+    assert_eq!(s.balance_of(0), 500);
+    assert_eq!(s.client.released(&s.recipient(0)), 500);
+    s.assert_invariants();
+}
+
+#[test]
+fn release_many_with_an_empty_list_is_a_no_op() {
+    let s = Splitter::new(&[1, 1]);
+    s.deposit(1_000);
+
+    assert_eq!(s.client.release_many(&Vec::new(&s.env)), 0);
+    assert_eq!(s.client.total_released(), 0);
+    assert_eq!(s.undistributed(), 1_000);
+    s.assert_invariants();
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #6)")]
+fn release_many_rejects_a_list_containing_an_unknown_address() {
+    let s = Splitter::new(&[1, 1]);
+    s.deposit(1_000);
+    let subset = vec![&s.env, s.recipient(0), Address::generate(&s.env)];
+    s.client.release_many(&subset);
+}
+
+#[test]
+fn release_many_pays_nothing_when_a_later_address_is_unknown() {
+    let s = Splitter::new(&[1, 1]);
+    s.deposit(1_000);
+
+    // A valid recipient precedes an unknown one. The up-front check must reject
+    // the whole call, leaving the valid recipient unpaid.
+    let subset = vec![&s.env, s.recipient(0), Address::generate(&s.env)];
+    assert_eq!(
+        s.client.try_release_many(&subset),
+        Err(Ok(Error::NotARecipient))
+    );
+
+    assert_eq!(s.balance_of(0), 0);
+    assert_eq!(s.client.total_released(), 0);
+    assert_eq!(s.undistributed(), 1_000);
+    s.assert_invariants();
+}
+
+// ---------------------------------------------------------------------------
 // Rounding and dust
 // ---------------------------------------------------------------------------
 

@@ -402,4 +402,57 @@ impl Lumengate {
 
         Ok(distributed)
     }
+
+    /// Pays a caller-chosen subset of recipients what each is owed, and returns
+    /// the total moved.
+    ///
+    /// A middle ground between [`release`](Lumengate::release), which settles one
+    /// recipient, and [`release_all`](Lumengate::release_all), which settles
+    /// every recipient in a single [`MAX_RECIPIENTS`]-bounded call. Listing the
+    /// recipients explicitly lets a caller clear a large set across several
+    /// transactions — paying ten this ledger and ten the next — instead of
+    /// relying on one call to stay inside the per-transaction resource limits,
+    /// and lets a caller settle only the recipients that asked to be paid.
+    ///
+    /// Like [`release`](Lumengate::release) it is permissionless and the
+    /// destinations still come only from the configuration: the caller chooses
+    /// *which* configured recipients are paid, never where the funds go.
+    ///
+    /// The whole list is checked before anything moves, so an unconfigured
+    /// address rejects the call without making a partial payout. Recipients owed
+    /// nothing are skipped, and listing the same recipient twice is harmless —
+    /// the first payout settles them, so any later occurrence resolves to zero.
+    /// As with [`release_all`](Lumengate::release_all), the order has no effect on
+    /// what any recipient receives.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::NotARecipient`] if any address in `who` is not a configured
+    ///   recipient. No state is changed and nothing is transferred.
+    /// - [`Error::MathOverflow`] if the payout arithmetic would overflow.
+    pub fn release_many(env: Env, who: Vec<Address>) -> Result<i128, Error> {
+        extend_instance_ttl(&env);
+
+        let config = read_config(&env);
+
+        // Validate the entire list up front: a single unconfigured address must
+        // abort the call before any transfer, never leave a half-settled batch.
+        for address in who.iter() {
+            if shares_of(&config, &address).is_none() {
+                return Err(Error::NotARecipient);
+            }
+        }
+
+        let mut distributed: i128 = 0;
+        for address in who.iter() {
+            let owed = compute_owed(&env, &config, &address)?;
+            if owed == 0 {
+                continue;
+            }
+            pay(&env, &config, &address, owed)?;
+            distributed = distributed.checked_add(owed).ok_or(Error::MathOverflow)?;
+        }
+
+        Ok(distributed)
+    }
 }
