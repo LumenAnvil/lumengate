@@ -14,10 +14,10 @@ crate-type = ["cdylib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = "27.0.5"
+soroban-sdk = "30.0.0"
 
 [dev-dependencies]
-soroban-sdk = { version = "27.0.5", features = ["testutils"] }
+soroban-sdk = { version = "30.0.0", features = ["testutils"] }
 
 # Build settings required by the Soroban runtime. `stellar contract build` uses
 # the `release` profile; `overflow-checks` stays on so arithmetic mistakes trap
